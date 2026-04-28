@@ -12,8 +12,12 @@ import Layout from './components/Layout';
 
 function PrivateRoute({ children, adminOnly }) {
   const { user } = useAuth();
-  if (!user) return <Navigate to="/" />;
-  if (adminOnly && user.role !== 'admin') return <Navigate to="/dashboard" />;
+  if (!user) {
+    const expiry = localStorage.getItem('sessionExpiry');
+    const expired = expiry && Date.now() > Number(expiry);
+    return <Navigate to="/" state={{ expired }} replace />;
+  }
+  if (adminOnly && user.role !== 'admin') return <Navigate to="/dashboard" replace />;
   return children;
 }
 
@@ -36,4 +40,3 @@ export default function App() {
     </AuthProvider>
   );
 }
-// Session management with localStorage and auto-redirect

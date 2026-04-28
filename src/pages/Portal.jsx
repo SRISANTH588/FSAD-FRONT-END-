@@ -1,5 +1,5 @@
-import { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import toast from 'react-hot-toast';
 
@@ -11,11 +11,19 @@ function generateCaptcha() {
 export default function Portal() {
   const { user, login, register } = useAuth();
   const navigate = useNavigate();
-  const [screen, setScreen] = useState('portal'); // portal | user | admin
+  const location = useLocation();
+  const [screen, setScreen] = useState('portal');
   const [isLogin, setIsLogin] = useState(true);
   const [captcha, setCaptcha] = useState(generateCaptcha());
   const [form, setForm] = useState({ name: '', password: '', phone: '', captcha: '' });
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (location.state?.expired) {
+      toast.error('Your session expired. Please log in again.');
+      window.history.replaceState({}, '');
+    }
+  }, []);
 
   useEffect(() => {
     if (user) navigate(user.role === 'admin' ? '/admin' : '/dashboard');
@@ -37,8 +45,23 @@ export default function Portal() {
     } finally { setLoading(false); }
   };
 
+  const [errors, setErrors] = useState({});
+
+  const validateRegister = () => {
+    const e = {};
+    if (!form.name.trim()) e.name = 'Username is required';
+    else if (form.name.trim().length < 3) e.name = 'At least 3 characters';
+    if (!form.phone.trim()) e.phone = 'Phone is required';
+    else if (!/^[0-9]{10}$/.test(form.phone)) e.phone = 'Must be exactly 10 digits';
+    if (!form.password) e.password = 'Password is required';
+    else if (form.password.length < 6) e.password = 'At least 6 characters';
+    setErrors(e);
+    return Object.keys(e).length === 0;
+  };
+
   const handleRegister = async (e) => {
     e.preventDefault();
+    if (!validateRegister()) return;
     setLoading(true);
     try {
       await register(form.name, form.phone, form.password);
@@ -49,8 +72,9 @@ export default function Portal() {
     } finally { setLoading(false); }
   };
 
-  const inp = { width: '100%', padding: '0.82rem 1rem', border: '1.5px solid rgba(255,255,255,0.12)', borderRadius: '12px', fontSize: '0.88rem', background: 'rgba(255,255,255,0.07)', color: '#fff', fontFamily: 'inherit', outline: 'none', boxSizing: 'border-box' };
+  const inp = (field) => ({ width: '100%', padding: '0.82rem 1rem', border: `1.5px solid ${errors[field] ? '#ef4444' : 'rgba(255,255,255,0.12)'}`, borderRadius: '12px', fontSize: '0.88rem', background: 'rgba(255,255,255,0.07)', color: '#fff', fontFamily: 'inherit', outline: 'none', boxSizing: 'border-box' });
   const lbl = { display: 'block', marginBottom: '0.4rem', fontWeight: 600, color: 'rgba(255,255,255,0.75)', fontSize: '0.75rem', letterSpacing: '0.4px', textTransform: 'uppercase' };
+  const ErrMsg = ({ field }) => errors[field] ? <span style={{ color: '#f87171', fontSize: '0.72rem', marginTop: '0.3rem', display: 'block' }}>{errors[field]}</span> : null;
 
   if (screen === 'portal') return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '2rem', position: 'relative', overflow: 'hidden', background: '#000', fontFamily: 'Inter, system-ui, sans-serif' }}>
@@ -64,7 +88,7 @@ export default function Portal() {
         <p style={{ color: 'rgba(255,255,255,0.7)', fontSize: '0.88rem', letterSpacing: '3px', textTransform: 'uppercase' }}>Intelligent Urban Management System</p>
       </div>
 
-      <div style={{ position: 'relative', zIndex: 2, display: 'flex', gap: '2rem', flexWrap: 'wrap', justifyContent: 'center', animation: 'fadeUp 0.9s 0.2s both' }}>
+      <div className="portal-cards" style={{ position: 'relative', zIndex: 2, display: 'flex', gap: '2rem', flexWrap: 'wrap', justifyContent: 'center', animation: 'fadeUp 0.9s 0.2s both' }}>
         {[
           { type: 'user', icon: '👤', title: 'Citizen Portal', desc: 'Report issues, track status, explore city services', color: '#10b981', btn: '🚀 Enter as User' },
           { type: 'admin', icon: '🔐', title: 'Admin Portal', desc: 'Manage issues, users, alerts and city infrastructure', color: '#f59e0b', btn: '🛡️ Enter as Admin' }
@@ -110,17 +134,20 @@ export default function Portal() {
             <form onSubmit={isLogin || isAdmin ? handleLogin : handleRegister}>
               <div style={{ marginBottom: '1rem' }}>
                 <label style={lbl}>{isAdmin ? 'Admin Username' : 'Username'}</label>
-                <input style={inp} type="text" placeholder="Enter username" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} required />
+                <input style={inp('name')} type="text" placeholder="Enter username" value={form.name} onChange={e => { setForm({ ...form, name: e.target.value }); setErrors(er => ({ ...er, name: '' })); }} required />
+                <ErrMsg field="name" />
               </div>
               {!isLogin && !isAdmin && (
                 <div style={{ marginBottom: '1rem' }}>
                   <label style={lbl}>Phone Number</label>
-                  <input style={inp} type="tel" placeholder="10 digit number" maxLength={10} value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} required />
+                  <input style={inp('phone')} type="tel" placeholder="10 digit number" maxLength={10} value={form.phone} onChange={e => { setForm({ ...form, phone: e.target.value }); setErrors(er => ({ ...er, phone: '' })); }} required />
+                  <ErrMsg field="phone" />
                 </div>
               )}
               <div style={{ marginBottom: '1rem' }}>
                 <label style={lbl}>{isAdmin ? 'Admin Password' : 'Password'}</label>
-                <input style={inp} type="password" placeholder="Enter password" value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} required />
+                <input style={inp('password')} type="password" placeholder="Enter password" value={form.password} onChange={e => { setForm({ ...form, password: e.target.value }); setErrors(er => ({ ...er, password: '' })); }} required />
+                <ErrMsg field="password" />
               </div>
               {(isLogin || isAdmin) && (
                 <div style={{ marginBottom: '1rem' }}>
@@ -140,7 +167,7 @@ export default function Portal() {
             {!isAdmin && (
               <p style={{ textAlign: 'center', marginTop: '1.25rem', color: 'rgba(255,255,255,0.4)', fontSize: '0.82rem' }}>
                 {isLogin ? "New here? " : "Already have an account? "}
-                <span onClick={() => setIsLogin(!isLogin)} style={{ color: '#6ee7b7', fontWeight: 700, cursor: 'pointer' }}>{isLogin ? 'Create Account' : 'Sign In'}</span>
+                <span onClick={() => { setIsLogin(!isLogin); setErrors({}); }} style={{ color: '#6ee7b7', fontWeight: 700, cursor: 'pointer' }}>{isLogin ? 'Create Account' : 'Sign In'}</span>
               </p>
             )}
           </div>

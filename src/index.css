@@ -30,4 +30,13 @@ input, textarea, select, button {
 ::-webkit-scrollbar { width: 6px; }
 ::-webkit-scrollbar-track { background: var(--bg-secondary); }
 ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
-/* Responsive routing styles added */
+
+@media (min-width: 768px) {
+  .report-grid { grid-template-columns: 1fr 280px !important; }
+}
+
+@media (max-width: 480px) {
+  .admin-stats { grid-template-columns: repeat(2, 1fr) !important; }
+  .portal-cards { flex-direction: column !important; align-items: center; }
+  .portal-cards > div { width: 100% !important; max-width: 340px; }
+}

@@ -1,8 +1,20 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import API from '../api/axios';
 import toast from 'react-hot-toast';
 
 const STATUS_COLOR = { pending: '#f59e0b', resolved: '#10b981', completed: '#6366f1' };
+
+const CARD = { background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '16px', padding: '1.25rem', marginBottom: '0.75rem', boxShadow: 'var(--shadow)' };
+const INP = { width: '100%', padding: '0.75rem 1rem', border: '2px solid var(--border)', borderRadius: '12px', fontSize: '0.9rem', background: 'var(--input-bg)', color: 'var(--text-primary)', fontFamily: 'inherit', outline: 'none', boxSizing: 'border-box', marginBottom: '1rem' };
+const LBL = { display: 'block', marginBottom: '0.4rem', fontWeight: 600, color: 'var(--text-secondary)', fontSize: '0.75rem', textTransform: 'uppercase' };
+const BTN_PRIMARY = { padding: '0.75rem 1.5rem', background: 'linear-gradient(135deg,var(--accent),#8b5cf6)', color: '#fff', border: 'none', borderRadius: '12px', fontWeight: 700, cursor: 'pointer', fontSize: '0.9rem', width: '100%' };
+const BTN_DELETE = { padding: '0.4rem 0.8rem', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', color: '#ef4444', borderRadius: '8px', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 600 };
+const TABS = ['issues', 'users', 'places', 'buses', 'alerts', 'emergency'];
+
+// Reusable field component
+const Field = ({ label, children }) => (
+  <div><label style={LBL}>{label}</label>{children}</div>
+);
 
 const Modal = ({ title, onClose, children }) => (
   <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem' }}>
@@ -16,90 +28,94 @@ const Modal = ({ title, onClose, children }) => (
   </div>
 );
 
-const inp = { width: '100%', padding: '0.75rem 1rem', border: '2px solid var(--border)', borderRadius: '12px', fontSize: '0.9rem', background: 'var(--input-bg)', color: 'var(--text-primary)', fontFamily: 'inherit', outline: 'none', boxSizing: 'border-box', marginBottom: '1rem' };
-const lbl = { display: 'block', marginBottom: '0.4rem', fontWeight: 600, color: 'var(--text-secondary)', fontSize: '0.75rem', textTransform: 'uppercase' };
-const btnPrimary = { padding: '0.75rem 1.5rem', background: 'linear-gradient(135deg,var(--accent),#8b5cf6)', color: '#fff', border: 'none', borderRadius: '12px', fontWeight: 700, cursor: 'pointer', fontSize: '0.9rem', width: '100%' };
+// Reusable tab-level add button
+const AddBtn = ({ label, onClick }) => (
+  <button onClick={onClick} style={{ ...BTN_PRIMARY, width: 'auto', marginBottom: '1rem', padding: '0.6rem 1.5rem' }}>{label}</button>
+);
 
 export default function AdminPanel() {
   const [tab, setTab] = useState('issues');
-  const [issues, setIssues] = useState([]);
-  const [users, setUsers] = useState([]);
-  const [places, setPlaces] = useState([]);
-  const [buses, setBuses] = useState([]);
-  const [alerts, setAlerts] = useState([]);
-  const [emergency, setEmergency] = useState([]);
+  const [data, setData] = useState({ issues: [], users: [], places: [], buses: [], alerts: [], emergency: [] });
   const [modal, setModal] = useState(null);
   const [form, setForm] = useState({});
   const [loading, setLoading] = useState(false);
 
-  // ── READ (GET) via Spring Boot @GetMapping ──
-  const loadAll = () => {
-    API.get('/issues').then(r => setIssues(r.data)).catch(() => {});
-    API.get('/users').then(r => setUsers(r.data)).catch(() => {});
-    API.get('/places').then(r => setPlaces(r.data)).catch(() => {});
-    API.get('/buses').then(r => setBuses(r.data)).catch(() => {});
-    API.get('/alerts').then(r => setAlerts(r.data)).catch(() => {});
-    API.get('/emergency').then(r => setEmergency(r.data)).catch(() => {});
-  };
+  const setField = (key, val) => setForm(f => ({ ...f, [key]: val }));
+  const closeModal = () => { setModal(null); setForm({}); };
 
-  useEffect(() => { loadAll(); }, []);
+  // Only fetch the stats-relevant endpoints on mount; fetch tab data lazily
+  const load = useCallback((keys) => {
+    const endpoints = { issues: '/issues', users: '/users', places: '/places', buses: '/buses', alerts: '/alerts', emergency: '/emergency' };
+    keys.forEach(k =>
+      API.get(endpoints[k])
+        .then(r => setData(d => ({ ...d, [k]: r.data })))
+        .catch(() => toast.error(`Failed to load ${k}`))
+    );
+  }, []);
 
-  // ── UPDATE (PUT) via Spring Boot @PutMapping ──
-  const resolve = async (id) => {
-    await API.put(`/issues/${id}`, { status: 'resolved' });
-    toast.success('Marked resolved'); loadAll();
-  };
-  const complete = async (id) => {
-    await API.put(`/issues/${id}`, { status: 'completed' });
-    toast.success('Marked completed'); loadAll();
-  };
+  // On mount: load all for stats; on tab change: refresh that tab
+  useEffect(() => { load(['issues', 'users', 'places', 'buses', 'alerts', 'emergency']); }, [load]);
+  useEffect(() => { load([tab]); }, [tab, load]);
 
-  // ── DELETE via Spring Boot @DeleteMapping ──
-  const deleteIssue = async (id) => { await API.delete(`/issues/${id}`); toast.success('Issue deleted'); loadAll(); };
-  const deleteUser = async (name) => { await API.delete(`/users/${name}`); toast.success('User deleted'); loadAll(); };
-  const deletePlace = async (id) => { await API.delete(`/places/${id}`); toast.success('Place deleted'); loadAll(); };
-  const deleteBus = async (id) => { await API.delete(`/buses/${id}`); toast.success('Bus deleted'); loadAll(); };
-  const deleteAlert = async (id) => { await API.delete(`/alerts/${id}`); toast.success('Alert deleted'); loadAll(); };
-  const deleteEmergency = async (id) => { await API.delete(`/emergency/${id}`); toast.success('Deleted'); loadAll(); };
+  const mutate = useCallback(async (fn, msg, refreshKeys) => {
+    try { await fn(); toast.success(msg); load(refreshKeys); }
+    catch (err) { toast.error(err.response?.data?.error || `Failed: ${msg}`); }
+  }, [load]);
 
-  // ── CREATE (POST) via Spring Boot @PostMapping ──
+  const resolve   = (id) => mutate(() => API.put(`/issues/${id}`, { status: 'resolved' }), 'Marked resolved', ['issues']);
+  const complete  = (id) => mutate(() => API.put(`/issues/${id}`, { status: 'completed' }), 'Marked completed', ['issues']);
+  const deleteIssue     = (id)   => mutate(() => API.delete(`/issues/${id}`),   'Issue deleted',  ['issues']);
+  const deleteUser      = (name) => mutate(() => API.delete(`/users/${name}`),   'User deleted',   ['users']);
+  const deletePlace     = (id)   => mutate(() => API.delete(`/places/${id}`),    'Place deleted',  ['places']);
+  const deleteBus       = (id)   => mutate(() => API.delete(`/buses/${id}`),     'Bus deleted',    ['buses']);
+  const deleteAlert     = (id)   => mutate(() => API.delete(`/alerts/${id}`),    'Alert deleted',  ['alerts']);
+  const deleteEmergency = (id)   => mutate(() => API.delete(`/emergency/${id}`), 'Deleted',        ['emergency']);
+
   const handleCreate = async () => {
+    // Validate before submitting
+    if (modal === 'addPlace' && (!form.name?.trim() || !form.image?.trim() || !form.address?.trim())) {
+      toast.error('Name, image URL and address are required'); return;
+    }
+    if (modal === 'addBus' && (!form.number?.trim() || !form.route?.trim() || !form.time?.trim())) {
+      toast.error('Bus number, route and timing are required'); return;
+    }
+    if (modal === 'addAlert' && !form.message?.trim()) {
+      toast.error('Alert message is required'); return;
+    }
+    if (modal === 'addEmergency' && (!form.service?.trim() || !form.number?.trim())) {
+      toast.error('Service name and phone number are required'); return;
+    }
+    if (modal === 'addSolution' && !form.solution?.trim()) {
+      toast.error('Solution description is required'); return;
+    }
     setLoading(true);
     try {
-      if (modal === 'addPlace') {
-        await API.post('/places', form);
-        toast.success('Place added');
-      } else if (modal === 'addBus') {
-        await API.post('/buses', form);
-        toast.success('Bus added');
-      } else if (modal === 'addAlert') {
-        await API.post('/alerts', form);
-        toast.success('Alert added');
-      } else if (modal === 'addEmergency') {
-        await API.post('/emergency', form);
-        toast.success('Emergency number added');
-      } else if (modal === 'addSolution') {
-        await API.put(`/issues/${form.id}`, { solution: form.solution, priority: form.priority });
-        toast.success('Solution added');
-      }
-      setModal(null); setForm({});
-      loadAll();
+      const actions = {
+        addPlace:     () => API.post('/places', form),
+        addBus:       () => API.post('/buses', form),
+        addAlert:     () => API.post('/alerts', form),
+        addEmergency: () => API.post('/emergency', form),
+        addSolution:  () => API.put(`/issues/${form.id}`, { solution: form.solution, priority: form.priority }),
+      };
+      const refreshMap = { addPlace: 'places', addBus: 'buses', addAlert: 'alerts', addEmergency: 'emergency', addSolution: 'issues' };
+      await actions[modal]();
+      toast.success('Saved');
+      closeModal();
+      load([refreshMap[modal]]);
     } catch (err) {
       toast.error(err.response?.data?.error || 'Failed');
     } finally { setLoading(false); }
   };
 
-  const card = { background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '16px', padding: '1.25rem', marginBottom: '0.75rem', boxShadow: 'var(--shadow)' };
-  const tabs = ['issues', 'users', 'places', 'buses', 'alerts', 'emergency'];
+  const { issues, users, places, buses, alerts, emergency } = data;
 
   return (
     <div>
       <h2 style={{ fontSize: '1.8rem', fontWeight: 900, color: 'var(--text-primary)', marginBottom: '0.5rem' }}>🔒 Admin Control Center</h2>
 
-      {/* Stats */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: '1rem', marginBottom: '2rem' }}>
+      <div className="admin-stats" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: '1rem', marginBottom: '2rem' }}>
         {[{ icon: '👥', val: users.length, lbl: 'Total Users' }, { icon: '📝', val: issues.length, lbl: 'Total Issues' }, { icon: '⏳', val: issues.filter(i => i.status === 'pending').length, lbl: 'Pending' }, { icon: '🏛️', val: places.length, lbl: 'Places' }].map(s => (
-          <div key={s.lbl} style={{ ...card, textAlign: 'center', background: 'linear-gradient(135deg,var(--accent),#8b5cf6)', border: 'none' }}>
+          <div key={s.lbl} style={{ ...CARD, textAlign: 'center', background: 'linear-gradient(135deg,var(--accent),#8b5cf6)', border: 'none' }}>
             <div style={{ fontSize: '2rem' }}>{s.icon}</div>
             <div style={{ fontSize: '2rem', fontWeight: 800, color: '#fff' }}>{s.val}</div>
             <div style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.8)', textTransform: 'uppercase' }}>{s.lbl}</div>
@@ -107,18 +123,16 @@ export default function AdminPanel() {
         ))}
       </div>
 
-      {/* Tabs */}
       <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1.5rem', flexWrap: 'wrap' }}>
-        {tabs.map(t => (
+        {TABS.map(t => (
           <button key={t} onClick={() => setTab(t)} style={{ padding: '0.6rem 1.2rem', borderRadius: '10px', border: 'none', background: tab === t ? 'linear-gradient(135deg,var(--accent),#8b5cf6)' : 'var(--bg-secondary)', color: tab === t ? '#fff' : 'var(--text-secondary)', fontWeight: 700, cursor: 'pointer', fontSize: '0.82rem', textTransform: 'capitalize' }}>{t}</button>
         ))}
       </div>
 
-      {/* ── ISSUES TAB ── */}
       {tab === 'issues' && (
         <div>
           {issues.length === 0 ? <p style={{ color: 'var(--text-secondary)' }}>No issues</p> : issues.map(i => (
-            <div key={i.id} style={card}>
+            <div key={i.id} style={CARD}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
                 <strong style={{ color: 'var(--text-primary)', textTransform: 'capitalize' }}>{i.category}</strong>
                 <span style={{ padding: '0.2rem 0.6rem', borderRadius: '20px', fontSize: '0.72rem', fontWeight: 700, background: `${STATUS_COLOR[i.status]}22`, color: STATUS_COLOR[i.status] }}>{i.status}</span>
@@ -128,180 +142,146 @@ export default function AdminPanel() {
               <p style={{ color: 'var(--text-secondary)', fontSize: '0.82rem', marginBottom: '0.75rem' }}>📝 {i.description}</p>
               {i.solution && <div style={{ background: 'rgba(16,185,129,0.12)', borderLeft: '4px solid #10b981', padding: '0.6rem 1rem', borderRadius: '8px', marginBottom: '0.5rem', fontSize: '0.82rem', color: 'var(--text-primary)' }}>✅ Solution: {i.solution}</div>}
               <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                {/* @PutMapping("/{id}") - Add Solution */}
                 <button onClick={() => { setModal('addSolution'); setForm({ id: i.id, solution: i.solution || '', priority: i.priority || 'medium' }); }} style={{ padding: '0.4rem 0.8rem', background: 'rgba(99,102,241,0.15)', border: '1px solid #6366f1', color: '#6366f1', borderRadius: '8px', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 600 }}>🔧 {i.solution ? 'Edit Solution' : 'Add Solution'}</button>
-                {/* @PutMapping("/{id}") - Resolve */}
-                {i.status === 'pending' && <button onClick={() => resolve(i.id)} style={{ padding: '0.4rem 0.8rem', background: 'rgba(16,185,129,0.15)', border: '1px solid #10b981', color: '#10b981', borderRadius: '8px', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 600 }}>✅ Resolve</button>}
-                {/* @PutMapping("/{id}") - Complete */}
+                {i.status === 'pending'  && <button onClick={() => resolve(i.id)}  style={{ padding: '0.4rem 0.8rem', background: 'rgba(16,185,129,0.15)', border: '1px solid #10b981', color: '#10b981', borderRadius: '8px', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 600 }}>✅ Resolve</button>}
                 {i.status === 'resolved' && <button onClick={() => complete(i.id)} style={{ padding: '0.4rem 0.8rem', background: 'rgba(99,102,241,0.15)', border: '1px solid #6366f1', color: '#6366f1', borderRadius: '8px', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 600 }}>🏆 Complete</button>}
-                {/* @DeleteMapping("/{id}") */}
-                <button onClick={() => deleteIssue(i.id)} style={{ padding: '0.4rem 0.8rem', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', color: '#ef4444', borderRadius: '8px', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 600 }}>🗑️ Delete</button>
+                <button onClick={() => deleteIssue(i.id)} style={BTN_DELETE}>🗑️ Delete</button>
               </div>
             </div>
           ))}
         </div>
       )}
 
-      {/* ── USERS TAB ── */}
       {tab === 'users' && (
         <div>
           {users.filter(u => u.role === 'user').map(u => (
-            <div key={u.id} style={{ ...card, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div key={u.id} style={{ ...CARD, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
                 <strong style={{ color: 'var(--text-primary)' }}>👤 {u.name}</strong>
                 <p style={{ color: 'var(--text-secondary)', fontSize: '0.82rem' }}>📱 {u.phone} | Joined: {new Date(u.created_at).toLocaleDateString()}</p>
               </div>
-              {/* @DeleteMapping("/{name}") */}
-              <button onClick={() => deleteUser(u.name)} style={{ padding: '0.4rem 0.8rem', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', color: '#ef4444', borderRadius: '8px', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 600 }}>🗑️ Delete</button>
+              <button onClick={() => deleteUser(u.name)} style={BTN_DELETE}>🗑️ Delete</button>
             </div>
           ))}
         </div>
       )}
 
-      {/* ── PLACES TAB ── */}
       {tab === 'places' && (
         <div>
-          {/* @PostMapping */}
-          <button onClick={() => { setModal('addPlace'); setForm({ name: '', image: '', description: '', address: '', icon: '🏛️' }); }} style={{ ...btnPrimary, width: 'auto', marginBottom: '1rem', padding: '0.6rem 1.5rem' }}>+ Add Place</button>
+          <AddBtn label="+ Add Place" onClick={() => { setModal('addPlace'); setForm({ name: '', image: '', description: '', address: '', icon: '🏛️' }); }} />
           {places.map(p => (
-            <div key={p.id} style={{ ...card, display: 'flex', gap: '1rem', alignItems: 'center' }}>
+            <div key={p.id} style={{ ...CARD, display: 'flex', gap: '1rem', alignItems: 'center' }}>
               <img src={p.image} alt={p.name} style={{ width: 80, height: 80, objectFit: 'cover', borderRadius: '10px' }} onError={e => e.target.src = 'https://via.placeholder.com/80'} />
               <div style={{ flex: 1 }}>
                 <strong style={{ color: 'var(--text-primary)' }}>{p.icon} {p.name}</strong>
                 <p style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>📍 {p.address}</p>
               </div>
-              {/* @DeleteMapping("/{id}") */}
-              <button onClick={() => deletePlace(p.id)} style={{ padding: '0.4rem 0.8rem', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', color: '#ef4444', borderRadius: '8px', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 600 }}>🗑️</button>
+              <button onClick={() => deletePlace(p.id)} style={BTN_DELETE}>🗑️</button>
             </div>
           ))}
         </div>
       )}
 
-      {/* ── BUSES TAB ── */}
       {tab === 'buses' && (
         <div>
-          {/* @PostMapping */}
-          <button onClick={() => { setModal('addBus'); setForm({ number: '', route: '', time: '' }); }} style={{ ...btnPrimary, width: 'auto', marginBottom: '1rem', padding: '0.6rem 1.5rem' }}>+ Add Bus Route</button>
+          <AddBtn label="+ Add Bus Route" onClick={() => { setModal('addBus'); setForm({ number: '', route: '', time: '' }); }} />
           {buses.map(b => (
-            <div key={b.id} style={{ ...card, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div key={b.id} style={{ ...CARD, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
                 <strong style={{ color: 'var(--text-primary)' }}>🚌 Bus {b.number}</strong>
                 <p style={{ color: 'var(--text-secondary)', fontSize: '0.82rem' }}>{b.route} | {b.time}</p>
               </div>
-              {/* @DeleteMapping("/{id}") */}
-              <button onClick={() => deleteBus(b.id)} style={{ padding: '0.4rem 0.8rem', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', color: '#ef4444', borderRadius: '8px', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 600 }}>🗑️</button>
+              <button onClick={() => deleteBus(b.id)} style={BTN_DELETE}>🗑️</button>
             </div>
           ))}
         </div>
       )}
 
-      {/* ── ALERTS TAB ── */}
       {tab === 'alerts' && (
         <div>
-          {/* @PostMapping */}
-          <button onClick={() => { setModal('addAlert'); setForm({ type: 'warning', message: '' }); }} style={{ ...btnPrimary, width: 'auto', marginBottom: '1rem', padding: '0.6rem 1.5rem' }}>+ Add Alert</button>
+          <AddBtn label="+ Add Alert" onClick={() => { setModal('addAlert'); setForm({ type: 'warning', message: '' }); }} />
           {alerts.map(a => (
-            <div key={a.id} style={{ ...card, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div key={a.id} style={{ ...CARD, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div><strong style={{ color: 'var(--text-primary)' }}>{a.type === 'warning' ? '⚠️' : a.type === 'success' ? '✅' : 'ℹ️'} {a.message}</strong></div>
-              {/* @DeleteMapping("/{id}") */}
-              <button onClick={() => deleteAlert(a.id)} style={{ padding: '0.4rem 0.8rem', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', color: '#ef4444', borderRadius: '8px', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 600 }}>🗑️</button>
+              <button onClick={() => deleteAlert(a.id)} style={BTN_DELETE}>🗑️</button>
             </div>
           ))}
         </div>
       )}
 
-      {/* ── EMERGENCY TAB ── */}
       {tab === 'emergency' && (
         <div>
-          {/* @PostMapping */}
-          <button onClick={() => { setModal('addEmergency'); setForm({ service: '', number: '', address: '' }); }} style={{ ...btnPrimary, width: 'auto', marginBottom: '1rem', padding: '0.6rem 1.5rem' }}>+ Add Emergency Number</button>
+          <AddBtn label="+ Add Emergency Number" onClick={() => { setModal('addEmergency'); setForm({ service: '', number: '', address: '' }); }} />
           {emergency.map(e => (
-            <div key={e.id} style={{ ...card, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div key={e.id} style={{ ...CARD, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
                 <strong style={{ color: 'var(--text-primary)' }}>{e.service}</strong>
                 <p style={{ color: 'var(--accent)', fontWeight: 700 }}>{e.number}</p>
                 {e.address && <p style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>📍 {e.address}</p>}
               </div>
-              {/* @DeleteMapping("/{id}") */}
-              <button onClick={() => deleteEmergency(e.id)} style={{ padding: '0.4rem 0.8rem', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', color: '#ef4444', borderRadius: '8px', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 600 }}>🗑️</button>
+              <button onClick={() => deleteEmergency(e.id)} style={BTN_DELETE}>🗑️</button>
             </div>
           ))}
         </div>
       )}
 
-      {/* ── MODALS for CREATE (POST) via Spring Boot @PostMapping ── */}
-
-      {/* Add Solution Modal - @PutMapping("/{id}") IssueController */}
       {modal === 'addSolution' && (
-        <Modal title="🔧 Add Solution" onClose={() => setModal(null)}>
-          <label style={lbl}>Priority</label>
-          <select style={inp} value={form.priority} onChange={e => setForm({ ...form, priority: e.target.value })}>
-            <option value="low">🟢 Low</option>
-            <option value="medium">🟡 Medium</option>
-            <option value="high">🔴 High</option>
-          </select>
-          <label style={lbl}>Solution</label>
-          <textarea style={{ ...inp, height: 100, resize: 'vertical' }} placeholder="Describe the solution..." value={form.solution} onChange={e => setForm({ ...form, solution: e.target.value })} />
-          <button style={btnPrimary} onClick={handleCreate} disabled={loading}>{loading ? 'Saving...' : 'Save Solution'}</button>
+        <Modal title="🔧 Add Solution" onClose={closeModal}>
+          <Field label="Priority">
+            <select style={INP} value={form.priority} onChange={e => setField('priority', e.target.value)}>
+              <option value="low">🟢 Low</option>
+              <option value="medium">🟡 Medium</option>
+              <option value="high">🔴 High</option>
+            </select>
+          </Field>
+          <Field label="Solution">
+            <textarea style={{ ...INP, height: 100, resize: 'vertical' }} placeholder="Describe the solution..." value={form.solution} onChange={e => setField('solution', e.target.value)} />
+          </Field>
+          <button style={BTN_PRIMARY} onClick={handleCreate} disabled={loading}>{loading ? 'Saving...' : 'Save Solution'}</button>
         </Modal>
       )}
 
-      {/* Add Place Modal - @PostMapping TouristPlaceController */}
       {modal === 'addPlace' && (
-        <Modal title="🏛️ Add Tourist Place" onClose={() => setModal(null)}>
-          <label style={lbl}>Place Name</label>
-          <input style={inp} placeholder="e.g. Kanaka Durga Temple" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} />
-          <label style={lbl}>Image URL</label>
-          <input style={inp} placeholder="https://..." value={form.image} onChange={e => setForm({ ...form, image: e.target.value })} />
-          <label style={lbl}>Description</label>
-          <textarea style={{ ...inp, height: 80, resize: 'vertical' }} value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} />
-          <label style={lbl}>Address</label>
-          <input style={inp} placeholder="Full address" value={form.address} onChange={e => setForm({ ...form, address: e.target.value })} />
-          <button style={btnPrimary} onClick={handleCreate} disabled={loading}>{loading ? 'Adding...' : 'Add Place'}</button>
+        <Modal title="🏛️ Add Tourist Place" onClose={closeModal}>
+          <Field label="Place Name"><input style={INP} placeholder="e.g. Kanaka Durga Temple" value={form.name} onChange={e => setField('name', e.target.value)} /></Field>
+          <Field label="Image URL"><input style={INP} placeholder="https://..." value={form.image} onChange={e => setField('image', e.target.value)} /></Field>
+          <Field label="Description"><textarea style={{ ...INP, height: 80, resize: 'vertical' }} value={form.description} onChange={e => setField('description', e.target.value)} /></Field>
+          <Field label="Address"><input style={INP} placeholder="Full address" value={form.address} onChange={e => setField('address', e.target.value)} /></Field>
+          <button style={BTN_PRIMARY} onClick={handleCreate} disabled={loading}>{loading ? 'Adding...' : 'Add Place'}</button>
         </Modal>
       )}
 
-      {/* Add Bus Modal - @PostMapping BusController */}
       {modal === 'addBus' && (
-        <Modal title="🚌 Add Bus Route" onClose={() => setModal(null)}>
-          <label style={lbl}>Bus Number</label>
-          <input style={inp} placeholder="e.g. 99" value={form.number} onChange={e => setForm({ ...form, number: e.target.value })} />
-          <label style={lbl}>Route</label>
-          <input style={inp} placeholder="e.g. Station to Temple" value={form.route} onChange={e => setForm({ ...form, route: e.target.value })} />
-          <label style={lbl}>Timing</label>
-          <input style={inp} placeholder="e.g. Every 15 min" value={form.time} onChange={e => setForm({ ...form, time: e.target.value })} />
-          <button style={btnPrimary} onClick={handleCreate} disabled={loading}>{loading ? 'Adding...' : 'Add Bus Route'}</button>
+        <Modal title="🚌 Add Bus Route" onClose={closeModal}>
+          <Field label="Bus Number"><input style={INP} placeholder="e.g. 99" value={form.number} onChange={e => setField('number', e.target.value)} /></Field>
+          <Field label="Route"><input style={INP} placeholder="e.g. Station to Temple" value={form.route} onChange={e => setField('route', e.target.value)} /></Field>
+          <Field label="Timing"><input style={INP} placeholder="e.g. Every 15 min" value={form.time} onChange={e => setField('time', e.target.value)} /></Field>
+          <button style={BTN_PRIMARY} onClick={handleCreate} disabled={loading}>{loading ? 'Adding...' : 'Add Bus Route'}</button>
         </Modal>
       )}
 
-      {/* Add Alert Modal - @PostMapping AlertController */}
       {modal === 'addAlert' && (
-        <Modal title="🚨 Add Alert" onClose={() => setModal(null)}>
-          <label style={lbl}>Alert Type</label>
-          <select style={inp} value={form.type} onChange={e => setForm({ ...form, type: e.target.value })}>
-            <option value="warning">⚠️ Warning</option>
-            <option value="info">ℹ️ Info</option>
-            <option value="success">✅ Success</option>
-          </select>
-          <label style={lbl}>Message</label>
-          <input style={inp} placeholder="Alert message..." value={form.message} onChange={e => setForm({ ...form, message: e.target.value })} />
-          <button style={btnPrimary} onClick={handleCreate} disabled={loading}>{loading ? 'Adding...' : 'Add Alert'}</button>
+        <Modal title="🚨 Add Alert" onClose={closeModal}>
+          <Field label="Alert Type">
+            <select style={INP} value={form.type} onChange={e => setField('type', e.target.value)}>
+              <option value="warning">⚠️ Warning</option>
+              <option value="info">ℹ️ Info</option>
+              <option value="success">✅ Success</option>
+            </select>
+          </Field>
+          <Field label="Message"><input style={INP} placeholder="Alert message..." value={form.message} onChange={e => setField('message', e.target.value)} /></Field>
+          <button style={BTN_PRIMARY} onClick={handleCreate} disabled={loading}>{loading ? 'Adding...' : 'Add Alert'}</button>
         </Modal>
       )}
 
-      {/* Add Emergency Modal - @PostMapping EmergencyController */}
       {modal === 'addEmergency' && (
-        <Modal title="📞 Add Emergency Number" onClose={() => setModal(null)}>
-          <label style={lbl}>Service Name</label>
-          <input style={inp} placeholder="e.g. Police" value={form.service} onChange={e => setForm({ ...form, service: e.target.value })} />
-          <label style={lbl}>Phone Number</label>
-          <input style={inp} placeholder="e.g. 100" value={form.number} onChange={e => setForm({ ...form, number: e.target.value })} />
-          <label style={lbl}>Address</label>
-          <input style={inp} placeholder="Station address" value={form.address} onChange={e => setForm({ ...form, address: e.target.value })} />
-          <button style={btnPrimary} onClick={handleCreate} disabled={loading}>{loading ? 'Adding...' : 'Add Emergency Number'}</button>
+        <Modal title="📞 Add Emergency Number" onClose={closeModal}>
+          <Field label="Service Name"><input style={INP} placeholder="e.g. Police" value={form.service} onChange={e => setField('service', e.target.value)} /></Field>
+          <Field label="Phone Number"><input style={INP} placeholder="e.g. 100" value={form.number} onChange={e => setField('number', e.target.value)} /></Field>
+          <Field label="Address"><input style={INP} placeholder="Station address" value={form.address} onChange={e => setField('address', e.target.value)} /></Field>
+          <button style={BTN_PRIMARY} onClick={handleCreate} disabled={loading}>{loading ? 'Adding...' : 'Add Emergency Number'}</button>
         </Modal>
       )}
     </div>
   );
 }
-// Complete CRUD via Spring Boot REST API

@@ -12,6 +12,11 @@ const CATEGORIES = [
   { value: 'other', label: 'Other', icon: '📌' },
 ];
 
+const CARD = { background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '20px', padding: '2rem', boxShadow: 'var(--shadow)' };
+const LBL = { display: 'block', marginBottom: '0.4rem', fontWeight: 600, color: 'var(--text-secondary)', fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '0.4px' };
+const inpStyle = (hasError) => ({ width: '100%', padding: '0.75rem 1rem', border: `2px solid ${hasError ? '#ef4444' : 'var(--border)'}`, borderRadius: '12px', fontSize: '0.9rem', background: 'var(--input-bg)', color: 'var(--text-primary)', fontFamily: 'inherit', outline: 'none', boxSizing: 'border-box' });
+const ErrMsg = ({ msg }) => msg ? <span style={{ color: '#ef4444', fontSize: '0.72rem', marginTop: '0.3rem', display: 'block', fontWeight: 500 }}>{msg}</span> : null;
+
 export default function ReportIssue() {
   const { user } = useAuth();
   const [form, setForm] = useState({ name: user?.name || '', phone: user?.phone || '', category: '', location: '', description: '' });
@@ -33,11 +38,6 @@ export default function ReportIssue() {
     return Object.keys(e).length === 0;
   };
 
-  const card = { background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '20px', padding: '2rem', boxShadow: 'var(--shadow)' };
-  const inp = (field) => ({ width: '100%', padding: '0.75rem 1rem', border: `2px solid ${errors[field] ? '#ef4444' : 'var(--border)'}`, borderRadius: '12px', fontSize: '0.9rem', background: 'var(--input-bg)', color: 'var(--text-primary)', fontFamily: 'inherit', outline: 'none', boxSizing: 'border-box' });
-  const lbl = { display: 'block', marginBottom: '0.4rem', fontWeight: 600, color: 'var(--text-secondary)', fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '0.4px' };
-  const errMsg = (field) => errors[field] ? <span style={{ color: '#ef4444', fontSize: '0.72rem', marginTop: '0.3rem', display: 'block', fontWeight: 500 }}>{errors[field]}</span> : null;
-
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!validate()) { toast.error('Please fix the errors'); return; }
@@ -53,12 +53,12 @@ export default function ReportIssue() {
   };
 
   const handleChange = (field, value) => {
-    setForm({ ...form, [field]: value });
-    if (errors[field]) setErrors({ ...errors, [field]: '' });
+    setForm(f => ({ ...f, [field]: value }));
+    if (errors[field]) setErrors(e => ({ ...e, [field]: '' }));
   };
 
   if (submitted) return (
-    <div style={{ ...card, textAlign: 'center', maxWidth: 500, margin: '0 auto' }}>
+    <div style={{ ...CARD, textAlign: 'center', maxWidth: 500, margin: '0 auto' }}>
       <div style={{ fontSize: '4rem', marginBottom: '1rem' }}>✅</div>
       <h3 style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--text-primary)', marginBottom: '0.5rem' }}>Report Submitted!</h3>
       <p style={{ color: 'var(--text-secondary)', marginBottom: '1.5rem' }}>Reference ID: <strong style={{ color: 'var(--accent)' }}>{refId}</strong></p>
@@ -67,8 +67,8 @@ export default function ReportIssue() {
   );
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '1fr 280px', gap: '2rem', alignItems: 'start' }}>
-      <div style={card}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gap: '2rem', alignItems: 'start' }} className="report-grid">
+      <div style={CARD}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '2rem', padding: '1.5rem', margin: '-2rem -2rem 2rem', background: 'linear-gradient(135deg,#6366f1,#8b5cf6,#06b6d4)', borderRadius: '20px 20px 0 0' }}>
           <div style={{ width: 48, height: 48, background: 'rgba(255,255,255,0.2)', borderRadius: '14px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.5rem' }}>📝</div>
           <div><h2 style={{ color: '#fff', fontSize: '1.2rem', fontWeight: 800 }}>Report an Issue</h2><p style={{ color: 'rgba(255,255,255,0.8)', fontSize: '0.82rem' }}>Help us improve the city</p></div>
@@ -76,12 +76,12 @@ export default function ReportIssue() {
 
         <form onSubmit={handleSubmit}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
-            <div><label style={lbl}>Full Name</label><input style={inp('name')} value={form.name} onChange={e => handleChange('name', e.target.value)} />{errMsg('name')}</div>
-            <div><label style={lbl}>Phone Number</label><input style={inp('phone')} type="tel" maxLength={10} value={form.phone} onChange={e => handleChange('phone', e.target.value)} />{errMsg('phone')}</div>
+            <div><label style={LBL}>Full Name</label><input style={inpStyle(errors.name)} value={form.name} onChange={e => handleChange('name', e.target.value)} /><ErrMsg msg={errors.name} /></div>
+            <div><label style={LBL}>Phone Number</label><input style={inpStyle(errors.phone)} type="tel" maxLength={10} value={form.phone} onChange={e => handleChange('phone', e.target.value)} /><ErrMsg msg={errors.phone} /></div>
           </div>
 
           <div style={{ marginBottom: '1rem' }}>
-            <label style={lbl}>Issue Category</label>
+            <label style={LBL}>Issue Category</label>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: '0.75rem' }}>
               {CATEGORIES.map(c => (
                 <div key={c.value} onClick={() => handleChange('category', c.value)} style={{ padding: '1rem 0.5rem', border: `2px solid ${form.category === c.value ? 'var(--accent)' : errors.category ? '#ef4444' : 'var(--border)'}`, borderRadius: '14px', cursor: 'pointer', textAlign: 'center', background: form.category === c.value ? 'rgba(var(--accent-rgb),0.1)' : 'var(--bg-secondary)', transition: 'all 0.2s' }}>
@@ -90,11 +90,11 @@ export default function ReportIssue() {
                 </div>
               ))}
             </div>
-            {errMsg('category')}
+            <ErrMsg msg={errors.category} />
           </div>
 
-          <div style={{ marginBottom: '1rem' }}><label style={lbl}>Location</label><input style={inp('location')} placeholder="Enter address or landmark" value={form.location} onChange={e => handleChange('location', e.target.value)} />{errMsg('location')}</div>
-          <div style={{ marginBottom: '1.5rem' }}><label style={lbl}>Description</label><textarea style={{ ...inp('description'), height: 100, resize: 'vertical' }} placeholder="Describe the issue in detail..." value={form.description} onChange={e => handleChange('description', e.target.value)} />{errMsg('description')}</div>
+          <div style={{ marginBottom: '1rem' }}><label style={LBL}>Location</label><input style={inpStyle(errors.location)} placeholder="Enter address or landmark" value={form.location} onChange={e => handleChange('location', e.target.value)} /><ErrMsg msg={errors.location} /></div>
+          <div style={{ marginBottom: '1.5rem' }}><label style={LBL}>Description</label><textarea style={{ ...inpStyle(errors.description), height: 100, resize: 'vertical' }} placeholder="Describe the issue in detail..." value={form.description} onChange={e => handleChange('description', e.target.value)} /><ErrMsg msg={errors.description} /></div>
 
           <button type="submit" disabled={loading} style={{ width: '100%', padding: '0.9rem', background: 'linear-gradient(135deg,var(--accent),#8b5cf6)', color: '#fff', border: 'none', borderRadius: '14px', fontWeight: 700, fontSize: '0.95rem', cursor: 'pointer', opacity: loading ? 0.7 : 1 }}>
             {loading ? 'Submitting...' : '📤 Submit Report'}
@@ -102,9 +102,9 @@ export default function ReportIssue() {
         </form>
       </div>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+      <div style={{ display: 'flex', flexDirection: 'row', gap: '1rem', flexWrap: 'wrap' }}>
         {[{ icon: '⚡', title: 'Quick Tips', items: ['📍 Be specific about location', '📸 A photo helps resolve faster', '📝 Describe clearly', '📞 Provide valid phone'] }, { icon: '🚨', title: 'Emergency?', items: ['Call 100 — Police', 'Call 108 — Ambulance', 'Call 101 — Fire'] }].map(c => (
-          <div key={c.title} style={{ ...card, padding: '1.25rem' }}>
+          <div key={c.title} style={{ ...CARD, padding: '1.25rem', flex: '1 1 200px' }}>
             <div style={{ fontSize: '1.5rem', marginBottom: '0.5rem' }}>{c.icon}</div>
             <h4 style={{ fontWeight: 800, color: 'var(--text-primary)', marginBottom: '0.75rem', fontSize: '0.9rem' }}>{c.title}</h4>
             <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
@@ -116,4 +116,3 @@ export default function ReportIssue() {
     </div>
   );
 }
-// Real-time inline validation added
